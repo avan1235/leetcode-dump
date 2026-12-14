@@ -1,0 +1,16 @@
+target/
+docs/
+leetcode/
+site-source/
+site_tmp/
+site/
+screenshots/
+scripts/
+tests/
+.git/
+.github/
+.env
+.env.*
+*.log
+**/.DS_Store
+demo.yml

@@ -1,0 +1,12 @@
+/target
+/docs
+/leetcode
+/site-source
+/site_tmp
+/site
+.env
+.env.*
+*.log
+.DS_Store
+.idea/
+.vscode/
