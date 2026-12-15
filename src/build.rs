@@ -3,13 +3,37 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use anyhow::{bail, Context, Result};
-use pulldown_cmark::{html, Options, Parser};
+use pulldown_cmark::{html, CodeBlockKind, Event, Options, Parser, Tag, TagEnd};
 use regex::Regex;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
+use shiki::{Highlighter, HtmlOptions, LanguageBundle};
 
 use crate::transform::transform;
 use crate::utils::Logger;
+
+static SYNTAX_LANGUAGES: LanguageBundle = shiki_langs::languages![
+    c,
+    cpp,
+    csharp,
+    dart,
+    elixir,
+    erlang,
+    go,
+    java,
+    javascript,
+    kotlin,
+    php,
+    python,
+    racket,
+    ruby,
+    rust,
+    scala,
+    shellscript,
+    sql,
+    swift,
+    typescript
+];
 
 #[derive(Debug, Clone, Deserialize)]
 struct SiteConfigOverrides {
@@ -165,6 +189,11 @@ fn build_native_static_site(
     fs::create_dir_all(dest.join("assets"))?;
     fs::write(dest.join("assets").join("style.css"), SITE_CSS)?;
     fs::write(dest.join("assets").join("app.js"), SITE_JS)?;
+    let mut highlighter = Highlighter::builder()
+        .bundle(&SYNTAX_LANGUAGES)
+        .theme(&shiki_themes::GITHUB_DARK)
+        .build()
+        .context("Failed to initialize syntax highlighter")?;
 
     let mut slugs: Vec<String> = fs::read_dir(transformed_source)?
         .filter_map(|e| e.ok())
@@ -195,7 +224,7 @@ fn build_native_static_site(
 
     let root_md = fs::read_to_string(transformed_source.join("README.md"))?;
     let (_, root_body_md) = strip_frontmatter(&root_md);
-    let root_html_body = render_markdown_with_ids(&root_body_md);
+    let root_html_body = render_markdown_with_ids(&root_body_md, &mut highlighter)?;
     let root_doc = wrap_html_shell(
         site_title,
         site_title,
@@ -215,7 +244,7 @@ fn build_native_static_site(
     for (slug, page_title, body_md) in page_sources {
         let page_dir = dest.join(&slug);
         fs::create_dir_all(&page_dir)?;
-        let body_html = render_markdown_with_ids(&body_md);
+        let body_html = render_markdown_with_ids(&body_md, &mut highlighter)?;
         let full_title = format!("{page_title} | {site_title}");
         let html_doc = wrap_html_shell(
             &full_title,
@@ -260,20 +289,54 @@ fn strip_frontmatter(md: &str) -> (Option<String>, String) {
     (None, md.to_string())
 }
 
-fn render_markdown_with_ids(md: &str) -> String {
+fn render_markdown_with_ids(md: &str, highlighter: &mut Highlighter) -> Result<String> {
     let mut opts = Options::empty();
     opts.insert(Options::ENABLE_TABLES);
     opts.insert(Options::ENABLE_STRIKETHROUGH);
     opts.insert(Options::ENABLE_TASKLISTS);
 
     let parser = Parser::new_ext(md, opts);
+    let mut events = Vec::new();
+    let mut code_block: Option<(String, String)> = None;
+    for event in parser {
+        match event {
+            Event::Start(Tag::CodeBlock(CodeBlockKind::Fenced(language))) => {
+                code_block = Some((language.to_string(), String::new()));
+            }
+            Event::Start(Tag::CodeBlock(CodeBlockKind::Indented)) => {
+                code_block = Some(("text".to_string(), String::new()));
+            }
+            Event::Text(text) if code_block.is_some() => {
+                if let Some((_, code)) = &mut code_block {
+                    code.push_str(&text);
+                }
+            }
+            Event::End(TagEnd::CodeBlock) => {
+                if let Some((language, code)) = code_block.take() {
+                    let language = syntax_language(&language);
+                    let mut html_options = HtmlOptions::default();
+                    html_options
+                        .code_classes
+                        .push(format!("language-{language}"));
+                    let highlighted = highlighter
+                        .code_to_html_with_options(&code, language, &html_options)
+                        .with_context(|| format!("Failed to highlight {language} code block"))?;
+                    events.push(Event::Html(highlighted.into()));
+                } else {
+                    events.push(event);
+                }
+            }
+            event => events.push(event),
+        }
+    }
+
     let mut html_out = String::new();
-    html::push_html(&mut html_out, parser);
+    html::push_html(&mut html_out, events.into_iter());
 
     let heading_re = Regex::new(r"<h([1-6])>(.*?)</h[1-6]>").expect("valid heading regex");
     let tag_strip_re = Regex::new(r"<[^>]+>").expect("valid tag strip regex");
 
-    heading_re
+    Ok(heading_re
         .replace_all(&html_out, |caps: &regex::Captures<'_>| {
             let level = &caps[1];
             let inner = &caps[2];
@@ -281,7 +344,40 @@ fn render_markdown_with_ids(md: &str) -> String {
             let anchor_id = slugify_anchor(&text_only);
             format!("<h{level} id=\"{anchor_id}\">{inner}</h{level}>")
         })
-        .into_owned()
+        .into_owned())
+}
+
+fn syntax_language(language: &str) -> &'static str {
+    match language
+        .trim()
+        .split_whitespace()
+        .next()
+        .unwrap_or_default()
+        .to_ascii_lowercase()
+        .as_str()
+    {
+        "c" => "c",
+        "cpp" | "c++" => "cpp",
+        "cs" | "csharp" => "csharp",
+        "dart" => "dart",
+        "elixir" | "ex" => "elixir",
+        "erlang" | "erl" => "erlang",
+        "go" | "golang" => "go",
+        "java" => "java",
+        "javascript" | "js" => "javascript",
+        "kotlin" | "kt" => "kotlin",
+        "php" => "php",
+        "py" | "py3" | "python" | "python3" | "pythondata" => "python",
+        "racket" | "rkt" => "racket",
+        "ruby" | "rb" => "ruby",
+        "rust" | "rs" => "rust",
+        "scala" => "scala",
+        "bash" | "sh" | "shellscript" => "shellscript",
+        "mysql" | "mssql" | "oraclesql" | "postgresql" | "sql" => "sql",
+        "swift" => "swift",
+        "ts" | "typescript" => "typescript",
+        _ => "text",
+    }
 }
 
 fn slugify_anchor(text: &str) -> String {
@@ -323,7 +419,11 @@ fn wrap_html_shell(
     let sidebar_links = nav_items
         .iter()
         .map(|(slug, label)| {
-            let active_cls = if slug == active_slug { " class=\"active\"" } else { "" };
+            let active_cls = if slug == active_slug {
+                " class=\"active\""
+            } else {
+                ""
+            };
             format!(
                 "<li><a href=\"{base}{slug}/\"{active_cls}>{}</a></li>",
                 escape_html(label)
@@ -581,3 +681,17 @@ const SITE_JS: &str = r#"(() => {
   });
 })();
 "#;
+
+#[cfg(test)]
+mod tests {
+    use super::syntax_language;
+
+    #[test]
+    fn maps_leetcode_extensions_and_falls_back_to_plain_text() {
+        assert_eq!(syntax_language("rs"), "rust");
+        assert_eq!(syntax_language("py3"), "python");
+        assert_eq!(syntax_language("mysql"), "sql");
+        assert_eq!(syntax_language("cangjie"), "text");
+        assert_eq!(syntax_language("unknown"), "text");
+    }
+}

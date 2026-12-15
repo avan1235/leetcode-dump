@@ -2,7 +2,7 @@
 name = "leetcode-dump"
 version = "0.5.0"
 edition = "2021"
-rust-version = "1.75"
+rust-version = "1.88"
 description = "Dump your LeetCode solutions, and generate a static website to show them."
 authors = ["Maciej Procyk <macieekprocyk@gmail.com>"]
 license = "MIT"
@@ -40,6 +40,9 @@ reqwest = { version = "0.12", default-features = false, features = ["cookies", "
 scraper = "0.20"
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
+shiki = "0.0.7"
+shiki-langs = "0.0.7"
+shiki-themes = "0.0.7"
 tempfile = "3.13"
 tokio = { version = "1.40", features = ["macros", "rt-multi-thread", "sync", "time"] }
 

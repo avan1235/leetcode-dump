@@ -17,7 +17,10 @@ fn test_utils_and_html_conversion() {
     assert_eq!(lang_to_ext("python3"), ".py3");
     assert_eq!(lang_to_ext("rust"), ".rs");
     assert_eq!(ext_to_lang("py3"), "python3");
-    assert_eq!(encode_uri("./1. Two Sum/two-sum.rs"), "./1.%20Two%20Sum/two-sum.rs");
+    assert_eq!(
+        encode_uri("./1. Two Sum/two-sum.rs"),
+        "./1.%20Two%20Sum/two-sum.rs"
+    );
 
     let html = "<p>Given <code>nums</code> with <code>10<sup>5</sup></code> elements:</p><pre><strong>Input:</strong> nums = [2,7]\n```edge```</pre>";
     let md = html_to_markdown(html);
@@ -182,5 +185,10 @@ async fn test_end_to_end_dump_transform_and_build() {
     build(&dump_dir, &site_dir, None, None, false).unwrap();
     let problem_html = fs::read_to_string(site_dir.join("1-two-sum").join("index.html")).unwrap();
     assert!(problem_html.contains("<h3 id=\"rs\">RS</h3>"));
+    assert!(problem_html.contains("language-rust"));
+    assert!(
+        problem_html.contains("<span"),
+        "solution code should be syntax-highlighted"
+    );
     assert!(site_dir.join("assets").join("search-index.json").exists());
 }
