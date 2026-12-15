@@ -191,7 +191,7 @@ fn build_native_static_site(
     fs::write(dest.join("assets").join("app.js"), SITE_JS)?;
     let mut highlighter = Highlighter::builder()
         .bundle(&SYNTAX_LANGUAGES)
-        .theme(&shiki_themes::GITHUB_DARK)
+        .theme(&shiki_themes::GITHUB_LIGHT)
         .build()
         .context("Failed to initialize syntax highlighter")?;
 
