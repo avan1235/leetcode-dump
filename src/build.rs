@@ -314,6 +314,7 @@ fn render_markdown_with_ids(md: &str, highlighter: &mut Highlighter) -> Result<S
             Event::End(TagEnd::CodeBlock) => {
                 if let Some((language, code)) = code_block.take() {
                     let language = syntax_language(&language);
+                    let code = normalize_code_indentation(&code);
                     let mut html_options = HtmlOptions::default();
                     html_options
                         .code_classes
@@ -345,6 +346,24 @@ fn render_markdown_with_ids(md: &str, highlighter: &mut Highlighter) -> Result<S
             format!("<h{level} id=\"{anchor_id}\">{inner}</h{level}>")
         })
         .into_owned())
+}
+
+fn normalize_code_indentation(code: &str) -> String {
+    code.split_inclusive('\n')
+        .map(|line| {
+            let content = line.strip_suffix('\n').unwrap_or(line);
+            let indentation = content.bytes().take_while(|byte| *byte == b' ').count();
+            let newline = if line.ends_with('\n') { "\n" } else { "" };
+            format!(
+                "{}{}{}{}",
+                "  ".repeat(indentation / 4),
+                " ".repeat(indentation % 4),
+                &content[indentation..],
+                newline
+            )
+        })
+        .collect::<Vec<_>>()
+        .concat()
 }
 
 fn syntax_language(language: &str) -> &'static str {
@@ -684,7 +703,15 @@ const SITE_JS: &str = r#"(() => {
 
 #[cfg(test)]
 mod tests {
-    use super::syntax_language;
+    use super::{normalize_code_indentation, syntax_language};
+
+    #[test]
+    fn converts_four_space_indentation_to_two_spaces() {
+        assert_eq!(
+            normalize_code_indentation("fn main() {\n    if true {\n        run();\n    }\n}\n"),
+            "fn main() {\n  if true {\n    run();\n  }\n}\n"
+        );
+    }
 
     #[test]
     fn maps_leetcode_extensions_and_falls_back_to_plain_text() {
