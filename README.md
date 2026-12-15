@@ -8,11 +8,11 @@
 - Keeps the fastest accepted submission for each problem and programming language (newer submission wins a runtime tie).
 - Writes solution files with runtime and memory statistics, unless pure mode is enabled.
 - Caches submission metadata to make later runs incremental.
-- Transforms an export into Markdown pages or builds a static site with problem navigation and search.
+- Transforms an export into Markdown pages or builds a static site with problem navigation, search, and syntax highlighting.
 
 ## Requirements
 
-- Rust 1.75 or later (the version specified by the project manifest).
+- Rust 1.88 or later (the version specified by the project manifest).
 - A signed-in LeetCode session to download submissions.
 
 ## Build
@@ -120,7 +120,7 @@ An export directory contains:
 
 Only accepted submissions are considered. Premium-only problems are skipped for accounts that do not have premium access. If more than one accepted submission exists for a problem and language, the fastest one is exported.
 
-`transform` writes a root `README.md` and an `index.md` page in a directory for each problem. `build` generates a static site containing HTML pages, styles, a client-side search interface, and `assets/search-index.json`.
+`transform` writes a root `README.md` and an `index.md` page in a directory for each problem. `build` generates a static site containing HTML pages, styles, a client-side search interface, and `assets/search-index.json`. Code blocks are syntax-highlighted at build time with the GitHub Light theme, and four-space indentation is normalized to two spaces.
 
 ## Templates and site settings
 
