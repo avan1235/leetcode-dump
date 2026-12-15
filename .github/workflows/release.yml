@@ -10,8 +10,20 @@ permissions:
 
 jobs:
     build:
-        name: Build Linux Release
-        runs-on: ubuntu-latest
+        name: Build ${{ matrix.platform }} Release
+        runs-on: ${{ matrix.os }}
+        strategy:
+            matrix:
+                include:
+                    - os: ubuntu-latest
+                      platform: linux-x86_64
+                      extension: ""
+                    - os: windows-latest
+                      platform: windows-x86_64
+                      extension: .exe
+                    - os: macos-latest
+                      platform: macos
+                      extension: ""
         steps:
             - name: Checkout Source Code
               uses: actions/checkout@v4
@@ -31,18 +43,35 @@ jobs:
             - name: Build Release Binaries
               run: cargo build --release --locked
 
-            - name: Archive Binaries
+            - name: Stage Binaries
+              shell: bash
               run: |
                   mkdir -p dist
-                  cp target/release/leetcode-dump dist/leetcode-dump-linux-x86_64
-                  cp target/release/lcd dist/lcd-linux-x86_64
+                  cp "target/release/leetcode-dump${{ matrix.extension }}" "dist/leetcode-dump-${{ matrix.platform }}${{ matrix.extension }}"
+                  cp "target/release/lcd${{ matrix.extension }}" "dist/lcd-${{ matrix.platform }}${{ matrix.extension }}"
+
+            - name: Upload Build Artifacts
+              uses: actions/upload-artifact@v4
+              with:
+                  name: binaries-${{ matrix.platform }}
+                  path: dist/*
+                  if-no-files-found: error
+
+    publish:
+        name: Publish Release
+        runs-on: ubuntu-latest
+        needs: build
+        steps:
+            - name: Download Build Artifacts
+              uses: actions/download-artifact@v4
+              with:
+                  path: dist
+                  merge-multiple: true
 
             - name: Publish Release
               uses: softprops/action-gh-release@v2
               with:
-                  files: |
-                      dist/leetcode-dump-linux-x86_64
-                      dist/lcd-linux-x86_64
+                  files: dist/*
                   draft: false
                   prerelease: false
               env:
